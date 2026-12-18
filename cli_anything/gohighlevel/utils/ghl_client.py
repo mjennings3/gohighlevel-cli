@@ -82,6 +82,22 @@ def get(path: str, params: dict[str, Any] | None = None, version: str | None = N
     return resp.json()
 
 
+# GHL's edge returns 403 to bare library user agents on the recording endpoints.
+_USER_AGENT = "Mozilla/5.0 (compatible; gohighlevel-cli)"
+
+
+def get_binary(path: str, params: dict[str, Any] | None = None,
+               version: str | None = None) -> tuple[bytes, str]:
+    """GET a non-JSON body (e.g. call audio). Returns (bytes, content-type)."""
+    url = f"{BASE_URL}{path}"
+    headers = _headers(version, path)
+    headers["Accept"] = "*/*"
+    headers["User-Agent"] = _USER_AGENT
+    resp = requests.get(url, headers=headers, params=params, timeout=120)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "")
+
+
 def post(path: str, data: dict[str, Any] | None = None, version: str | None = None) -> dict:
     """Make a POST request to the GHL API."""
     url = f"{BASE_URL}{path}"

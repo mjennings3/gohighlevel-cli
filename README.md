@@ -64,6 +64,11 @@ You should see 5 contacts (or an empty list, depending on the account). Done.
 # Conversations
 ./ghl conversations list --contact-id <id>
 
+# Call audio (WAV) and GHL's transcription for a call message
+./ghl conversations messages <conversation_id> --type Call
+./ghl conversations recording <messageId> -o call.wav
+./ghl conversations transcription <messageId>
+
 # REPL (no args = interactive shell with autocomplete)
 ./ghl
 ```

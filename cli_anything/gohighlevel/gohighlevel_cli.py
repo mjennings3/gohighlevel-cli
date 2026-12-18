@@ -14,6 +14,9 @@ from cli_anything.gohighlevel.utils import ghl_client as api
 # Helpers
 # ---------------------------------------------------------------------------
 
+RECORDING_API_VERSION = "v3"
+
+
 def _output(ctx: click.Context, data, label: str = ""):
     """Print data respecting --json flag."""
     as_json = ctx.obj.get("json", False)
@@ -922,7 +925,7 @@ def conversations(ctx):
 @click.option("--limit", default=20)
 @click.option("--status", default=None, type=click.Choice(["all", "read", "unread", "starred"]))
 @click.option("--type", "msg_type", default=None,
-              type=click.Choice(["Email", "SMS", "WhatsApp", "GMB", "IG", "FB", "Live_Chat", "Custom"]),
+              type=click.Choice(["Email", "SMS", "WhatsApp", "GMB", "IG", "FB", "Live_Chat", "Custom", "Call"]),
               help="Filter by last message type")
 @click.pass_context
 def conversations_list(ctx, limit, status, msg_type):
@@ -932,7 +935,7 @@ def conversations_list(ctx, limit, status, msg_type):
         TYPE_MAP = {
             "Email": "TYPE_EMAIL", "SMS": "TYPE_SMS", "WhatsApp": "TYPE_WHATSAPP",
             "GMB": "TYPE_GMB", "IG": "TYPE_INSTAGRAM", "FB": "TYPE_FACEBOOK",
-            "Live_Chat": "TYPE_LIVE_CHAT", "Custom": "TYPE_CUSTOM",
+            "Live_Chat": "TYPE_LIVE_CHAT", "Custom": "TYPE_CUSTOM", "Call": "TYPE_CALL",
         }
         params = {"locationId": _loc(ctx), "limit": limit}
         if status:
@@ -961,7 +964,7 @@ def conversations_get(ctx, conversation_id):
 @click.argument("conversation_id")
 @click.option("--limit", default=20)
 @click.option("--type", "msg_type", default=None,
-              type=click.Choice(["Email", "SMS", "WhatsApp", "GMB", "IG", "FB", "Live_Chat", "Custom"]),
+              type=click.Choice(["Email", "SMS", "WhatsApp", "GMB", "IG", "FB", "Live_Chat", "Custom", "Call"]),
               help="Filter messages by type")
 @click.pass_context
 def conversations_messages(ctx, conversation_id, limit, msg_type):
@@ -970,13 +973,63 @@ def conversations_messages(ctx, conversation_id, limit, msg_type):
         TYPE_MAP = {
             "Email": "TYPE_EMAIL", "SMS": "TYPE_SMS", "WhatsApp": "TYPE_WHATSAPP",
             "GMB": "TYPE_GMB", "IG": "TYPE_INSTAGRAM", "FB": "TYPE_FACEBOOK",
-            "Live_Chat": "TYPE_LIVE_CHAT", "Custom": "TYPE_CUSTOM",
+            "Live_Chat": "TYPE_LIVE_CHAT", "Custom": "TYPE_CUSTOM", "Call": "TYPE_CALL",
         }
         params = {"limit": limit}
         if msg_type:
             params["type"] = TYPE_MAP.get(msg_type, f"TYPE_{msg_type.upper()}")
         data = api.get(f"/conversations/{conversation_id}/messages", params=params)
         _output(ctx, data, "Messages")
+    except Exception as e:
+        _handle_error(e)
+
+
+@conversations.command("recording")
+@click.argument("message_id")
+@click.option("--location", "location", default=None,
+              help="Location id (defaults to the profile's GHL_LOCATION_ID)")
+@click.option("--index", type=int, default=None,
+              help="Pick one recording when a message has more than one")
+@click.option("-o", "--output", "out_path", required=True,
+              type=click.Path(dir_okay=False, writable=True),
+              help="File to write the audio to, e.g. call.wav")
+@click.pass_context
+def conversations_recording(ctx, message_id, location, index, out_path):
+    """Download the audio recording of a call or voicemail message.
+
+    Get the message id from `conversations messages <conversation_id> --type Call`.
+    Needs the conversations/message.readonly scope. Writes the audio file as
+    returned by GHL (8 kHz mono WAV).
+    """
+    try:
+        loc = location or _loc(ctx)
+        params = {"index": index} if index is not None else None
+        body, ctype = api.get_binary(
+            f"/conversations/messages/{message_id}/locations/{loc}/recording",
+            params=params, version=RECORDING_API_VERSION,
+        )
+        with open(out_path, "wb") as fh:
+            fh.write(body)
+        _output(ctx, {"file": out_path, "bytes": len(body), "contentType": ctype},
+                "Recording saved")
+    except Exception as e:
+        _handle_error(e)
+
+
+@conversations.command("transcription")
+@click.argument("message_id")
+@click.option("--location", "location", default=None,
+              help="Location id (defaults to the profile's GHL_LOCATION_ID)")
+@click.pass_context
+def conversations_transcription(ctx, message_id, location):
+    """Get GHL's transcription of a call message (text, not audio)."""
+    try:
+        loc = location or _loc(ctx)
+        data = api.get(
+            f"/conversations/locations/{loc}/messages/{message_id}/transcription",
+            version=RECORDING_API_VERSION,
+        )
+        _output(ctx, data, "Transcription")
     except Exception as e:
         _handle_error(e)
 
